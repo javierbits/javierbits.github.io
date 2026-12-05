@@ -532,6 +532,56 @@ a:hover {
   margin-top: 0.4rem;
 }
 
+/* Fuzzy search above the Spaces list */
+.spaces-search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.spaces-search-label {
+  color: var(--green-dim);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.spaces-search {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 0.5rem 0.7rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--white);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  outline: none;
+}
+
+.spaces-search::placeholder {
+  color: var(--text-dim);
+}
+
+.spaces-search:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 1px var(--green-dark);
+}
+
+.spaces-count {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.spaces-empty {
+  margin-top: 1rem;
+}
+
+.rows .row[hidden] {
+  display: none;
+}
+
 .text-links {
   display: flex;
   flex-wrap: wrap;

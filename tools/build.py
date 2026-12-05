@@ -26,9 +26,11 @@ import json
 import re
 import subprocess
 import sys
+import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlencode
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = "https://javierbits.com"
@@ -53,6 +55,14 @@ HF_TAG_LABELS = (
     ("distillation", "Distilled"),
     ("dgx-spark", "DGX Spark"),
 )
+
+# X Spaces: the public web-client bearer is enough for a guest token and AudioSpaceById.
+# Reason: the v2 REST API rejects official-client tokens, but the GraphQL endpoint does not,
+# and the audioSpace payload carries the title, times and listener counts the page shows.
+X_BEARER = "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs=1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA"
+# AudioSpaceById has been repinned over time; try the known ids until one answers.
+X_SPACE_QUERIES = ("p8k4kaPusjNj85gj8w_YAQ", "CSzFYPoVPLfqWFAJDsYZxQ", "zm3JmUpYWDXIUsf_33-ZrA")
+X_SPACE_ID_RE = re.compile(r"/i/spaces/([A-Za-z0-9]+)")
 
 
 class BuildError(Exception):
@@ -657,17 +667,171 @@ def refresh_models(data_dir: Path, author: str = HF_AUTHOR) -> None:
     print(f"models: {len(entries)} cards from Hugging Face, {hand} with hand-written copy")
 
 
+# ── --spaces: regenerate space data from X ──────────────────────────────────
+
+
+def _space_ms(value: object) -> int | None:
+    """Parses a millisecond timestamp, which X sends as an int or a string."""
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+def format_space_duration(ms: int) -> str:
+    """Formats a Space runtime as hours and minutes."""
+    hours, minutes = divmod(max(1, round(ms / 60000)), 60)
+    return f"{hours}h {minutes}m" if hours else f"{minutes}m"
+
+
+def x_space_entry(space_id: str, metadata: dict) -> dict:
+    """Card entry for one Space from its AudioSpaceById metadata (title, time, listeners)."""
+    start = (
+        _space_ms(metadata.get("started_at"))
+        or _space_ms(metadata.get("scheduled_start"))
+        or _space_ms(metadata.get("created_at"))
+    )
+    end = _space_ms(metadata.get("ended_at"))
+    state = metadata.get("state")
+    parts: list[str] = []
+    if start:
+        parts.append(datetime.fromtimestamp(start / 1000, tz=UTC).strftime("%d %b %Y %H:%M UTC"))
+    if start and end and end > start:
+        parts.append(format_space_duration(end - start))
+    if state == "Running":
+        parts.append("live now")
+    listeners = metadata.get("total_live_listeners")
+    if isinstance(listeners, int):
+        parts.append(f"{listeners:,} live listeners")
+    replays = metadata.get("total_replay_watched")
+    if isinstance(replays, int) and replays:
+        parts.append(f"{replays:,} replay plays")
+    if state == "Scheduled":
+        parts.append("scheduled")
+    entry = {
+        "id": space_id,
+        "title": clean_copy(str(metadata.get("title") or f"X Space {space_id}")),
+        "url": f"https://x.com/i/spaces/{space_id}",
+        "meta": " · ".join(parts),
+    }
+    topics = [
+        clean_copy(t["topic"]["name"])
+        for t in metadata.get("topics") or []
+        if isinstance(t, dict) and isinstance(t.get("topic"), dict) and t["topic"].get("name")
+    ]
+    if topics:
+        entry["tags"] = topics[:4]
+    return entry
+
+
+def x_guest_token() -> str:
+    """Gets a guest token for the public GraphQL API."""
+    request = urllib.request.Request(
+        "https://api.x.com/1.1/guest/activate.json",
+        data=b"",
+        headers={
+            "Authorization": f"Bearer {X_BEARER}",
+            "Content-Type": "application/json",
+            "User-Agent": "javierbits.com site build (tools/build.py)",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            token = json.load(response).get("guest_token")
+    except (OSError, ValueError) as e:
+        raise BuildError(f"X guest token failed: {e}") from e
+    if not isinstance(token, str) or not token:
+        raise BuildError("X guest token failed: no guest_token in the response")
+    return token
+
+
+def x_audio_space(guest: str, space_id: str) -> dict | None:
+    """Fetches one Space's metadata; None when the Space is gone (404)."""
+    variables = json.dumps({"id": space_id, "isMetatagsQuery": False, "withReplays": True, "withListeners": True})
+    query = urlencode({"variables": variables, "features": "{}"})
+    headers = {
+        "Authorization": f"Bearer {X_BEARER}",
+        "x-guest-token": guest,
+        "x-twitter-active-user": "yes",
+        "User-Agent": "javierbits.com site build (tools/build.py)",
+    }
+    for query_id in X_SPACE_QUERIES:
+        request = urllib.request.Request(f"https://api.x.com/graphql/{query_id}/AudioSpaceById?{query}", headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                payload = json.load(response)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                continue  # this query id is stale, or the Space does not exist
+            raise BuildError(f"X AudioSpaceById {space_id} failed: HTTP {e.code}") from e
+        except (OSError, ValueError) as e:
+            raise BuildError(f"X AudioSpaceById {space_id} failed: {e}") from e
+        space = ((payload.get("data") or {}).get("audioSpace") or {}).get("metadata")
+        if isinstance(space, dict):
+            return space
+    return None
+
+
+def refresh_spaces(data_dir: Path) -> None:
+    """Regenerates data/spaces.json from the Space ids in it, newest first.
+
+    Reason: the account's Spaces tab is login-only, so the ids are curated in the file and
+    everything else (title, date, runtime, live listeners, replay plays) comes from the
+    public AudioSpaceById query. A Space that 404s keeps its committed entry.
+    """
+    committed = load_json_list(data_dir / "spaces.json")
+    space_ids: list[str] = []
+    for i, entry in enumerate(committed):
+        at = f"spaces.json[{i}]"
+        if not isinstance(entry, dict):
+            raise BuildError(f"{at}: entry must be an object")
+        space_id = entry.get("id")
+        if not isinstance(space_id, str) or not space_id:
+            match = X_SPACE_ID_RE.search(entry.get("url") or "")
+            space_id = match.group(1) if match else ""
+        if not space_id:
+            raise BuildError(f"{at}: needs an 'id' or an /i/spaces/ url")
+        space_ids.append(space_id)
+    guest = x_guest_token()
+    stamped: list[tuple[int, dict]] = []
+    for i, space_id in enumerate(space_ids):
+        try:
+            metadata = x_audio_space(guest, space_id)
+        except BuildError as e:
+            print(f"spaces: {space_id}: {e}", file=sys.stderr)
+            metadata = None
+        if metadata is None:
+            print(f"spaces: {space_id}: not found on X, keeping the committed entry", file=sys.stderr)
+            stamped.append((0, committed[i]))
+            continue
+        start = (
+            _space_ms(metadata.get("started_at"))
+            or _space_ms(metadata.get("scheduled_start"))
+            or _space_ms(metadata.get("created_at"))
+            or 0
+        )
+        stamped.append((start, x_space_entry(space_id, metadata)))
+    stamped.sort(key=lambda pair: pair[0], reverse=True)
+    entries = [entry for _, entry in stamped]
+    validate_items(entries, "spaces.json")
+    write_if_changed(data_dir / "spaces.json", json.dumps(entries, indent=2, ensure_ascii=False) + "\n")
+    print(f"spaces: {len(entries)} X Spaces")
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--recipes", action="store_true", help="refresh recipe data from GitHub first (needs gh)")
     parser.add_argument("--models", action="store_true", help="refresh data/models.json from the Hugging Face API first")
+    parser.add_argument("--spaces", action="store_true", help="refresh data/spaces.json from X first")
     args = parser.parse_args(argv)
     try:
         if args.recipes:
             refresh_recipes(ROOT / "data")
         if args.models:
             refresh_models(ROOT / "data")
+        if args.spaces:
+            refresh_spaces(ROOT / "data")
         changed = build(ROOT)
     except BuildError as e:
         print(f"build failed: {e}", file=sys.stderr)

@@ -8,7 +8,7 @@ output.** There is no build on GitHub: run the build locally and commit the resu
 
 | Path | What it is |
 | --- | --- |
-| `index.html`, `<section>/index.html` | Site pages: `/`, `/about/`, `/newsletter/`, `/models/`, `/recipes/`, `/lab/`, `/tools/`, `/bots/` |
+| `index.html`, `<section>/index.html` | Site pages: `/`, `/about/`, `/newsletter/`, `/models/`, `/recipes/`, `/lab/`, `/tools/`, `/bots/`, `/spaces/` |
 | `voxel-bridge-challenge/index.html` | Voxel challenge hub (gets the shared chrome) |
 | `voxel-bridge-challenge/<model>/index.html` | Model outputs being compared. **Never add chrome or edit them**; they are the artifacts |
 | `voxel-bridge-challenge/qween3.8-flash-next-dual/` | Redirect stub to the renamed `qwen3.8-flash-next-dual/` |
@@ -17,7 +17,7 @@ output.** There is no build on GitHub: run the build locally and commit the resu
 | `style.css`, `script.js` | Site styles; fade-in on scroll |
 | `assets/models.js` | Models page only: re-renders the card list from the live Hugging Face API, keeping the committed cards as fallback |
 | `data/pages.json` | Every page: path, file, title, description (drives head tags, chrome and sitemap) |
-| `data/*.json` | Card lists: `home`, `models`, `bots`, `tools`, `lab`, `recipe-forks`, `recipes`, `bench-recipes` |
+| `data/*.json` | Card lists: `home`, `models`, `bots`, `tools`, `lab`, `recipe-forks`, `recipes`, `bench-recipes`, `spaces` |
 | `tools/build.py` | The build (stdlib only) |
 | `tools/og.py` + `tools/og-template.html` | Renders `assets/og-default.png` (1200x630) |
 | `tools/measure_embed.py` | Measures the Substack embed height used in `chrome.css` |
@@ -33,6 +33,7 @@ output.** There is no build on GitHub: run the build locally and commit the resu
 python3 tools/build.py            # offline and idempotent: a second run changes nothing
 python3 tools/build.py --recipes  # first refreshes data/recipes.json + data/bench-recipes.json via `gh api`
 python3 tools/build.py --models   # first refreshes data/models.json from the Hugging Face API
+python3 tools/build.py --spaces   # first refreshes data/spaces.json from X's public GraphQL
 ```
 
 For every page in `data/pages.json` that has a `file`, the build rewrites these marker blocks:
@@ -54,6 +55,9 @@ URLs must be `https://...`, `http://...` or root-relative `/...`. All text is HT
 - **New bot / tool**: add one entry to `data/bots.json` / `data/tools.json`, run the build, commit.
 - **New page**: create `<name>/index.html` with the head/header/footer markers (copy any subpage), add it
   to `data/pages.json`, run the build.
+- **New Space**: add its id (or `/i/spaces/` url) to `data/spaces.json`, run `python3 tools/build.py --spaces`,
+  commit. `--spaces` fills the title, date, runtime, live listeners and replay plays from X and sorts newest
+  first; the account's Spaces tab is login-only, so new ids are listed by hand.
 - **New project repo page on javierbits.com**: add `{"path": "/<repo>/"}` to `data/pages.json` and to
   `PROJECT_PREFIXES` in `tools/check_site.py` and `tools/shots.py`.
 - **Recipes**: `data/recipes.json` (lmswitch YAMLs at the root of `javierbits/ai-models`) and

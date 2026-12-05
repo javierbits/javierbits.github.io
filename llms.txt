@@ -7,6 +7,7 @@
 - [Home](https://javierbits.com/): overview and latest work
 - [About](https://javierbits.com/about/): experience, stack, education, languages, contact
 - [Newsletter: AGI Checkpoint](https://javierbits.com/newsletter/): weekly, every Friday; open models, research, training recipes, tools
+- [X Spaces](https://javierbits.com/spaces/): audio rooms I host on X about local AI, with dates, live listener counts and replay plays
 - [Models](https://javierbits.com/models/): fine-tunes trained on one DGX Spark, published as GGUF
 - [Recipes](https://javierbits.com/recipes/): lmswitch serving configs for DGX Spark and the dgx-spark-bench recipe behind every benchmark
 - [Lab](https://javierbits.com/lab/): benchmarks, a tokens/sec simulator, the Voxel Bridge Challenge

@@ -14,6 +14,7 @@ cards into the pages; the committed HTML is what gets served.
 ```bash
 python3 tools/build.py              # re-render marker blocks + sitemap.xml (offline, idempotent)
 python3 tools/build.py --recipes    # also refresh recipe data from GitHub (needs gh)
+python3 tools/build.py --spaces     # also refresh data/spaces.json from X
 ```
 
 Adding a model, bot or tool is one entry in `data/*.json` plus a build. Details for humans and

@@ -105,6 +105,26 @@ def test_list_layout_renders_rows(tmp_path):
     assert '<div class="row">' in out and "<!-- jx:cards things list -->" in out
 
 
+def test_space_entry_keeps_the_fields_the_page_shows():
+    """A Space entry carries its date, runtime, live listeners and topics, with dashes normalized."""
+    entry = build.x_space_entry(
+        "1POprjpvqXeOej",
+        {
+            "title": "Local AI Sessions \N{EM DASH} MoE vs Dense",
+            "state": "Ended",
+            "started_at": 1794585596993,
+            "ended_at": "1794589437573",
+            "total_live_listeners": 152,
+            "total_replay_watched": 0,
+            "topics": [{"topic": {"name": "Open source"}}],
+        },
+    )
+    assert entry["title"] == "Local AI Sessions - MoE vs Dense"
+    assert entry["url"] == "https://x.com/i/spaces/1POprjpvqXeOej"
+    assert entry["meta"] == "13 Nov 2026 15:59 UTC · 1h 4m · 152 live listeners"
+    assert entry["tags"] == ["Open source"]
+
+
 def test_parse_recipe_yaml_last_key_wins_and_strips_comments():
     """Mirrors PyYAML (last duplicate key wins) and drops quotes/inline comments."""
     text = (

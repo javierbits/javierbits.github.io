@@ -48,6 +48,12 @@
     "description": "Grok bots on X by javierbits: automated assistants that plug into your workflows, handle the repetitive work and deliver results right in your timeline."
   },
   {
+    "path": "/spaces/",
+    "file": "spaces/index.html",
+    "title": "X Spaces · javierbits",
+    "description": "X Spaces hosted by javierbits: local AI sessions on open models, DGX Spark and what people run locally, with dates, live listener counts and replay plays."
+  },
+  {
     "path": "/voxel-bridge-challenge/",
     "file": "voxel-bridge-challenge/index.html",
     "title": "Voxel Bridge Challenge · javierbits",

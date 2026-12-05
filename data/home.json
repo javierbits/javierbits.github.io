@@ -18,6 +18,12 @@
     "tags": ["DGX Spark", "Open data"]
   },
   {
+    "title": "X Spaces",
+    "url": "/spaces/",
+    "description": "Audio rooms I host on X about local AI, open models and what I run on the Sparks, with dates, live listener counts, replays and a fuzzy search across every session.",
+    "tags": ["X", "Live audio"]
+  },
+  {
     "title": "Grok bots",
     "url": "/bots/",
     "description": "Grok bots that work for you on X: they plug into your workflows, automate the busywork and deliver results right in your timeline.",
